@@ -8,6 +8,3 @@
 !pyproject.toml
 !poetry.toml
 !poetry.lock
-
-# Include: miscelaneous files
-!entrypoint.sh

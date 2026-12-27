@@ -1,15 +1,15 @@
 # cumplo-herald
 
 ## Overview
-Multi-channel notification service that delivers real-time alerts to Cumplo investors via WhatsApp
-(Twilio) and other channels. Runs as a Cloud Run FastAPI service, triggered by Pub/Sub messages from
-the orchestrator via `cumplo-common`'s `PubSubMiddleware`.
+FastAPI service on Cloud Run that sends each alert once through every enabled channel of a user (WhatsApp through
+Twilio, IFTTT, webhooks). Pub/Sub pushes the alerts through `cumplo-common`'s `PubSubMiddleware`.
 
 ## Build & Run
 - Install deps: `poetry install`
 - Start server locally: `uvicorn cumplo_herald.main:app --reload`
 - Auto-fix lint + format: `make format`
 - Verify code quality (CI gate): `make lint`
+- Run tests: `poetry run pytest`
 
 Python 3.13, Poetry 2.4.x.
 
@@ -30,11 +30,18 @@ Three tools enforced at 120 cols — all three must agree before merging.
   Never push to `master` directly.
 
 ## Architecture
-- `cumplo_herald/main.py` — FastAPI app entry point, middleware wiring, router registration.
-- `cumplo_herald/routers/` — HTTP route handlers (common + WhatsApp public/private).
-- `cumplo_herald/adapters/` — Outbound channel adapters (Twilio, etc.).
-- `cumplo_herald/ports/` — Inbound port interfaces.
-- `cumplo_herald/utils/` — Constants and helpers.
+- `routers/`: HTTP only. `notifications.py` receives alerts, `whatsapp.py` receives Twilio's delivery reports.
+- `business/notifications.py`: `NotificationService` claims a delivery, sends it and records the result.
+- `ports/`: what the business logic needs. `Channel` reaches a user, `DeliveryStore` records deliveries.
+- `adapters/`: the channels and Twilio.
+- `dependencies.py`: connects ports to adapters.
+
+## How a delivery works
+- A delivery is unique per user, event, content and channel. The rules live in `cumplo-common` (`models/delivery.py`).
+- Open opportunities arrive again every minute, so a blocked alert is retried when its time comes. There is no scheduler.
+- A channel reports failures with three errors: `ChannelUnavailableError` (not sent, retry now), `ChannelUncertainError`
+  (maybe sent, wait for the claim to expire) and `ChannelRejectedError` (never retry).
+- Any answer other than 2xx makes Pub/Sub retry, so an alert that was already sent answers 204.
 
 ## Build and deploy
 - Images are built by `cloudbuild.yaml` on every push to `master` and deployed to Cloud Run.
@@ -48,7 +55,8 @@ Three tools enforced at 120 cols — all three must agree before merging.
 - **cumplo-common blast radius:** This service depends on the shared `cumplo-common` library. Any
   change there affects all services — bump consumers with `make update-common` after a common
   version release.
-- **Twilio credentials** are injected at runtime via environment variables; never hardcode them.
+- **Twilio settings** come from environment variables. All of them are required: the service doesn't start without them.
+- `TWILIO_STATUS_URL` must be exactly the public URL that Twilio calls, because the signature covers it.
 
 ## Before Committing
 - [ ] Run `make format`, then `make lint` and ensure it passes.

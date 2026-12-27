@@ -1,77 +1,80 @@
-"""WhatsApp channel adapter for sending notifications via the Twilio API."""
+"""WhatsApp channel adapter, through Twilio."""
 
 from decimal import Decimal
-from logging import getLogger
-from typing import Any, override
+from http import HTTPStatus
+from typing import override
 
-from cumplo_common.models import ChannelType, FundingRequest, Notification, PublicEvent, User, WhatsappConfiguration
+from cumplo_common.models import ChannelType, FundingRequest, PublicEvent, WhatsappConfiguration
 from pydantic import Field
-from twilio.rest import Client
+from requests.exceptions import ConnectTimeout, RequestException
+from twilio.base.exceptions import TwilioRestException
 
-from cumplo_herald.ports.channel import Channel, Message
-from cumplo_herald.utils.constants import (
-    TWILIO_ACCOUNT_SID,
-    TWILIO_AUTH_TOKEN,
-    TWILIO_CONTENT_SID,
-    TWILIO_MESSAGING_SERVICE_SID,
-    TWILIO_SENDER_PHONE_NUMBER,
+from cumplo_herald.adapters.twilio import RECIPIENT_ERROR_CODES, build_status_url, get_client
+from cumplo_herald.business.payment_history import summarize_payment_history
+from cumplo_herald.ports import (
+    Channel,
+    ChannelRejectedError,
+    ChannelUnavailableError,
+    ChannelUncertainError,
+    Message,
+    Receipt,
 )
+from cumplo_herald.utils.constants import TWILIO_CONTENT_SID, TWILIO_MESSAGING_SERVICE_SID, TWILIO_SENDER_PHONE_NUMBER
 
-logger = getLogger(__name__)
+
+class WhatsappMessage(Message):
+    """Variables of the template approved by Meta."""
+
+    borrower: str = Field(min_length=1)
+    duration: str = Field(min_length=1)
+    credit_type: str = Field(min_length=1)
+    installments: str = Field(min_length=1)
+    payment_history: str = Field(min_length=1)
+    funding_request_id: str = Field(min_length=1)
+    monthly_profit_rate: Decimal = Field(ge=0, le=100)
 
 
 class Whatsapp(Channel[WhatsappConfiguration]):
-    """Channel adapter that delivers messages to a user's WhatsApp number via Twilio."""
+    """Channel adapter that sends WhatsApp messages."""
 
     type_ = ChannelType.WHATSAPP
-    client: Client
-    user: User
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        self.client = Client(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN)
 
     @override
-    def send(self, event: PublicEvent, message: Message) -> None:
+    def send(self, event: PublicEvent, message: Message, receipt: Receipt) -> str | None:
         """Send the message to the user."""
-        logger.info(f"Sending message: {message.model_dump_json()}")
-        self.client.messages.create(
-            content_sid=TWILIO_CONTENT_SID[event],
-            from_=f"whatsapp:{TWILIO_SENDER_PHONE_NUMBER}",
-            to=f"whatsapp:{self.configuration.phone_number}",
-            content_variables=message.model_dump_json(),
-            messaging_service_sid=TWILIO_MESSAGING_SERVICE_SID,
-        )
+        try:
+            result = get_client().messages.create(
+                content_sid=TWILIO_CONTENT_SID[event],
+                from_=f"whatsapp:{TWILIO_SENDER_PHONE_NUMBER}",
+                to=f"whatsapp:{self.configuration.phone_number}",
+                content_variables=message.model_dump_json(),
+                messaging_service_sid=TWILIO_MESSAGING_SERVICE_SID,
+                status_callback=build_status_url(receipt),
+            )
+        except TwilioRestException as error:
+            if str(error.code) in RECIPIENT_ERROR_CODES:
+                raise ChannelRejectedError(str(error.code)) from error
+            if error.status >= HTTPStatus.INTERNAL_SERVER_ERROR:
+                raise ChannelUncertainError(f"Twilio answered {error.status}") from error
+            # NOTE: The message of the exception is left out because it includes the phone number
+            raise ChannelUnavailableError(f"Twilio answered {error.status}, code {error.code}") from None
+        except ConnectTimeout as error:
+            raise ChannelUnavailableError("Couldn't connect to Twilio") from error
+        except RequestException as error:
+            raise ChannelUncertainError(f"Lost the connection to Twilio: {type(error).__name__}") from error
+
+        return result.sid
 
     @override
-    def _write_funding_request_promising(self, content: FundingRequest) -> Message:
+    def _write_funding_request_promising(self, content: FundingRequest) -> WhatsappMessage:
         """Write the message for the funding_request.promising event."""
-
-        class WhatsappMessage(Message):
-            score: Decimal = Field(ge=0, le=1)
-            borrower: str = Field(min_length=1)
-            duration: str = Field(min_length=1)
-            credit_type: str = Field(min_length=1)
-            funding_request_id: str = Field(min_length=1)
-            monthly_profit_rate: Decimal = Field(ge=0, le=100)
-            installments: str = Field(...)
-            user_id: str = Field(min_length=1)
-            notification_id: str = Field(min_length=1)
-
-        monthly_profit_rate = round(Decimal(content.monthly_profit_rate * 100), ndigits=2)
-
-        borrower = content.borrower.name if content.borrower else None
-        borrower = borrower or (content.debtors[0].name if content.debtors else None)
-        borrower = borrower or "unknown"
-
+        names = [content.borrower.name, *(debtor.name for debtor in content.debtors)]
         return WhatsappMessage(
-            score=content.score,
-            borrower=borrower.title(),
+            borrower=next((name for name in names if name), "unknown").title(),
             duration=str(content.duration),
             credit_type=content.credit_type.title(),
-            funding_request_id=str(content.id),
-            monthly_profit_rate=monthly_profit_rate,
             installments=str(content.installments),
-            notification_id=Notification.build_id(PublicEvent.FUNDING_REQUEST_PROMISING, content.id),
-            user_id=str(self.user.id),
+            payment_history=summarize_payment_history(content.borrower.portfolio),
+            funding_request_id=str(content.id),
+            monthly_profit_rate=round(content.monthly_profit_rate * 100, 2),
         )
