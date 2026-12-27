@@ -75,9 +75,9 @@ class NotificationService:
             self._deliveries.update(id_user, delivery.id, lambda x: x.fail(datetime.now(UTC), delivery.attempts, code))
             return True
 
-        except ChannelUncertainError:
+        except ChannelUncertainError as error:
             # NOTE: The claim is kept. The provider's report settles it, or it's tried again when the claim expires
-            logger.warning(f"Delivery may have been sent: {label}")
+            logger.warning(f"Delivery may have been sent: {label}: {error}")
             return True
 
         except Exception as error:
