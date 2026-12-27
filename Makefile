@@ -15,7 +15,7 @@ format:
 	@poetry run docformatter --in-place --recursive cumplo_herald
 
 build:
-	@docker-compose build cumplo-herald --build-arg CUMPLO_PYPI_BASE64_KEY=`base64 -i cumplo-pypi-credentials.json`
+	@CUMPLO_PYPI_TOKEN=$$(gcloud auth print-access-token) docker compose build cumplo-herald
 
 start:
 	@docker-compose up -d cumplo-herald

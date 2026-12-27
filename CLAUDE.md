@@ -36,6 +36,12 @@ Three tools enforced at 120 cols — all three must agree before merging.
 - `cumplo_herald/ports/` — Inbound port interfaces.
 - `cumplo_herald/utils/` — Constants and helpers.
 
+## Build and deploy
+- Images are built by `cloudbuild.yaml` on every push to `master` and deployed to Cloud Run.
+- No registry key exists anywhere: builds mount a short-lived token as a BuildKit secret.
+- Locally, `make build` uses your own `gcloud` login. For the dev container, export
+  `CUMPLO_PYPI_TOKEN=$(gcloud auth print-access-token)` before opening it.
+
 ## Gotchas
 - **FastAPI relaxations active:** `FAST002` (Annotated dependency) and `B008` (Depends in defaults)
   are suppressed globally — this is intentional for a FastAPI service.
