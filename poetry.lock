@@ -606,14 +606,14 @@ test-randomorder = ["pytest-randomly"]
 
 [[package]]
 name = "cumplo-common"
-version = "2.0.0"
+version = "2.0.1"
 description = "A one-stop library that centralizes the core logic and protects the domain of the Cumplo API project"
 optional = false
 python-versions = ">=3.13,<4.0"
 groups = ["main"]
 files = [
-    {file = "cumplo_common-2.0.0-py3-none-any.whl", hash = "sha256:df1dd6b6fd82ab431f36bc2cb4d1cbd3807deac72ed5b67eded04f530640275a"},
-    {file = "cumplo_common-2.0.0.tar.gz", hash = "sha256:46682e1cc3db23d2bb6ebe3862fc98f10faff4b0eaf4c22aee1dc22514886cc6"},
+    {file = "cumplo_common-2.0.1-py3-none-any.whl", hash = "sha256:c5cf92d7880ec47b976ebac44ad61ccadd8f762be9cc2fdc3aa034ef3c1fd230"},
+    {file = "cumplo_common-2.0.1.tar.gz", hash = "sha256:2876c6c711306f619b997715a5dd41d54c075d5cfbacd310f03b14b171c779d9"},
 ]
 
 [package.dependencies]
