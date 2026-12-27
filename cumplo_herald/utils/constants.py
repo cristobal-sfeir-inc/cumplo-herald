@@ -7,18 +7,18 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-
+# Basics
 IS_TESTING = bool(os.getenv("IS_TESTING"))
 LOG_FORMAT = "\n [%(levelname)s] %(message)s"
+
+# Cloud Tasks
 IFTTT_QUEUE = os.getenv("IFTTT_QUEUE", "ifttt")
 WEBHOOK_QUEUE = os.getenv("WEBHOOK_QUEUE", "webhooks")
 
-
-TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN")
-TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID")
-TWILIO_SENDER_PHONE_NUMBER = os.getenv("TWILIO_SENDER_PHONE_NUMBER")
-TWILIO_MESSAGING_SERVICE_SID = os.getenv("TWILIO_MESSAGING_SERVICE_SID")
-TWILIO_CONTENT_SID = json.loads(os.getenv("TWILIO_CONTENT_SID", "{}"))
-TWILIO_WEBHOOK_URL = os.getenv("TWILIO_WEBHOOK_URL")
-
-NOTIFICATION_DELETION_MINUTES = int(os.getenv("NOTIFICATION_DELETION_MINUTES", "10000"))
+# Twilio. These are required: without them the service must not start
+TWILIO_AUTH_TOKEN = os.environ["TWILIO_AUTH_TOKEN"]
+TWILIO_ACCOUNT_SID = os.environ["TWILIO_ACCOUNT_SID"]
+TWILIO_SENDER_PHONE_NUMBER = os.environ["TWILIO_SENDER_PHONE_NUMBER"]
+TWILIO_MESSAGING_SERVICE_SID = os.environ["TWILIO_MESSAGING_SERVICE_SID"]
+TWILIO_CONTENT_SID: dict[str, str] = json.loads(os.environ["TWILIO_CONTENT_SID"])
+TWILIO_STATUS_URL = os.environ["TWILIO_STATUS_URL"]

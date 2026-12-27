@@ -1,6 +1,6 @@
-from cumplo_common.models.channel import ChannelType
+from cumplo_common.models import ChannelConfiguration, ChannelType, User
 
-from cumplo_herald.ports.channel import Channel
+from cumplo_herald.ports import Channel
 
 from .ifttt import IFTTT
 from .webhook import Webhook
@@ -11,3 +11,8 @@ CHANNELS_BY_TYPE: dict[ChannelType, type[Channel]] = {
     Webhook.type_: Webhook,
     IFTTT.type_: IFTTT,
 }
+
+
+def build_channel(user: User, configuration: ChannelConfiguration) -> Channel:
+    """Build the channel that a configuration describes."""
+    return CHANNELS_BY_TYPE[configuration.type_](user, configuration)

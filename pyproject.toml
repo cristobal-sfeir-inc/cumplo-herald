@@ -1,29 +1,30 @@
 [tool.poetry]
 name = "cumplo-herald"
-version = "1.3.2"
+version = "2.0.0"
 description = "A multi-channel notification service designed to keep Cumplo investors ahead with real-time alerts"
 authors = ["Cristobal Sfeir <cnsfeir@uc.cl>"]
 packages = [{ include = "cumplo_herald" }]
 
 [tool.poetry.dependencies]
 python = "^3.13"
-arrow = "^1.2.3"
 pydantic = "^2.1.1"
 python-dotenv = "^1.0.0"
 google-cloud-logging = "^3.5.0"
 fastapi = "^0.109.1"
 uvicorn = "^0.23.1"
-case-converter = "^1.1.0"
-cumplo-common = { version = "^1.12.8", source = "cumplo-pypi" }
+cumplo-common = { version = "^2.0.0", source = "cumplo-pypi" }
 twilio = "^9.0.2"
+requests = "^2.32.0"
 overrides = "^7.7.0"
-gunicorn = "^23.0.0"
 python-multipart = "^0.0.20"
 
 [tool.poetry.dev-dependencies]
 ruff = "^0.8.0"
 basedpyright = ">=1.0"
 docformatter = "^1.7.5"
+pytest = "^8.3.2"
+httpx = "^0.26.0"
+types-requests = "^2.32.0"
 
 [[tool.poetry.source]]
 name = "cumplo-pypi"
@@ -37,6 +38,7 @@ build-backend = "poetry.core.masonry.api"
 [tool.pyright]
 pythonVersion = "3.13"
 typeCheckingMode = "standard"
+reportPrivateImportUsage = "none"
 
 [tool.ruff]
 line-length = 120

@@ -1,13 +1,13 @@
 """IFTTT channel adapter for sending notifications via IFTTT webhooks."""
 
-from decimal import Decimal
 from typing import override
 
 from cumplo_common.integrations.cloud_tasks import CloudTasks
 from cumplo_common.models import ChannelType, FundingRequest, IFTTTConfiguration, PublicEvent
 from pydantic import Field
 
-from cumplo_herald.ports.channel import Channel, Message
+from cumplo_herald.business.payment_history import summarize_payment_history
+from cumplo_herald.ports import Channel, Message, Receipt
 from cumplo_herald.utils.constants import IFTTT_QUEUE
 
 
@@ -30,22 +30,24 @@ class IFTTT(Channel[IFTTTConfiguration]):
         return f"https://maker.ifttt.com/trigger/{self.configuration.event}/with/key/{self.configuration.key}"
 
     @override
-    def send(self, event: PublicEvent, message: Message) -> None:
+    def send(self, event: PublicEvent, message: Message, receipt: Receipt) -> str | None:
         """Send the message to the user."""
-        CloudTasks.create_task(
+        task = CloudTasks.create_task(
             url=self.url,
             queue=IFTTT_QUEUE,
             payload=message.model_dump(),
             task_id="IFTTT-WEBHOOK",
             is_internal=False,
         )
+        return task.name
 
     @override
     def _write_funding_request_promising(self, content: FundingRequest) -> IFTTTMessage:
         """Write the message for the funding_request.promising event."""
-        monthly_profit_rate = round(Decimal(content.monthly_profit_rate * 100), ndigits=2)
+        monthly_profit_rate = round(content.monthly_profit_rate * 100, 2)
+        history = summarize_payment_history(content.borrower.portfolio)
         return IFTTTMessage(
-            message=f"💹 {monthly_profit_rate}% | ⏳ {content.duration} | 🎖️ {content.score}",
+            message=f"💹 {monthly_profit_rate}% | ⏳ {content.duration} | 🤝 {history}",
             title=f"N° {content.id} - {content.credit_type.title()}",
             url=content.url,
         )

@@ -1,4 +1,4 @@
-name: Lint
+name: CI
 
 on:
   pull_request:
@@ -6,7 +6,7 @@ on:
     branches: [master]
 
 concurrency:
-  group: lint-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -14,8 +14,8 @@ permissions:
   id-token: write
 
 jobs:
-  lint:
-    name: Lint & type-check
+  quality:
+    name: Lint, type-check & test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -54,3 +54,6 @@ jobs:
 
       - name: Lint
         run: make lint
+
+      - name: Test
+        run: poetry run pytest
