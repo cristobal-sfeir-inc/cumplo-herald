@@ -1,9 +1,10 @@
 """Port through which alerts reach a user."""
 
 from abc import ABC, abstractmethod
-from typing import Any, Generic, NamedTuple, TypeVar, final
+from collections.abc import Callable, Mapping
+from typing import Any, ClassVar, Generic, NamedTuple, TypeVar, final
 
-from cumplo_common.models import ChannelConfiguration, ChannelType, FundingRequest, PublicEvent, User
+from cumplo_common.models import ChannelConfiguration, ChannelType, PublicEvent, User
 from overrides import EnforceOverrides
 from pydantic import BaseModel
 
@@ -43,8 +44,19 @@ class Receipt(NamedTuple):
     attempt: int
 
 
+# NOTE: Each writer receives the model that its event declares
+type Writer = Callable[[Any], Message]
+
+
 class Channel(EnforceOverrides, ABC, Generic[TConfig]):
-    """Abstract base class for notification channel adapters."""
+    """
+    Abstract base class for notification channel adapters.
+
+    Each one declares who writes the message of each event. An event without a writer isn't sent.
+
+    """
+
+    writers: ClassVar[Mapping[PublicEvent, Writer]]
 
     configuration: TConfig
     type_: ChannelType
@@ -54,19 +66,14 @@ class Channel(EnforceOverrides, ABC, Generic[TConfig]):
         self.configuration = configuration
         self.user = user
 
+    def supports(self, event: PublicEvent) -> bool:
+        """Whether this channel can send an event."""
+        return event in self.writers
+
     @final
     def notify(self, event: PublicEvent, content: Any, receipt: Receipt) -> str | None:
         """Send the given content and return the ID that the provider gave to the message, if any."""
-        return self.send(event, self.write(event, content), receipt)
-
-    @final
-    def write(self, event: PublicEvent, content: Any) -> Message:
-        """Write the given event with the given payload."""
-        match event:
-            case PublicEvent.FUNDING_REQUEST_PROMISING:
-                return self._write_funding_request_promising(content)
-
-        raise NotImplementedError(f"Event {event} not implemented")
+        return self.send(event, self.writers[event](content), receipt)
 
     @abstractmethod
     def send(self, event: PublicEvent, message: Message, receipt: Receipt) -> str | None:
@@ -76,6 +83,3 @@ class Channel(EnforceOverrides, ABC, Generic[TConfig]):
         Failures are reported with the errors of this module.
 
         """
-
-    @abstractmethod
-    def _write_funding_request_promising(self, content: FundingRequest) -> Message: ...

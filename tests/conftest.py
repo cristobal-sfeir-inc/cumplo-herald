@@ -2,6 +2,7 @@
 
 import os
 from collections.abc import Callable
+from datetime import date
 from typing import Any
 
 # NOTE: Must be set before the application is imported
@@ -12,13 +13,13 @@ os.environ |= {
     "TWILIO_ACCOUNT_SID": "AC1",
     "TWILIO_SENDER_PHONE_NUMBER": "+10000000000",
     "TWILIO_MESSAGING_SERVICE_SID": "MG1",
-    "TWILIO_CONTENT_SID": '{"funding_request.promising": "HX1"}',
+    "TWILIO_CONTENT_SID": '{"funding_request.promising": "HX1", "payment.received": "HX2"}',
     "TWILIO_STATUS_URL": "https://gateway.test/whatsapp/status",
 }
 
 import pytest
 import ulid
-from cumplo_common.models import Delivery, FundingRequest, User
+from cumplo_common.models import Delivery, FundingRequest, MonthlySummary, ReceivedPayment, User
 
 WHATSAPP_ID = "01HNQV9YFK3JZW69Z0CT3QK1QB"
 IFTTT_ID = "01HNQVAV9GFV5NB80ZEVV9AWC1"
@@ -88,6 +89,20 @@ def deliveries() -> FakeDeliveries:
 def funding_request() -> FundingRequest:
     """Provide an ordinary funding request."""
     return build_funding_request()
+
+
+@pytest.fixture
+def payment() -> ReceivedPayment:
+    """Provide a payment that leaves part of the credit pending."""
+    return ReceivedPayment(
+        id=7, id_credit=1, borrower="EMPRESA SPA", date=date(2027, 1, 4), received=1_234_567, profit=-1_500, pending=900
+    )
+
+
+@pytest.fixture
+def summary() -> MonthlySummary:
+    """Provide the summary of somebody's first month, with nothing earned."""
+    return MonthlySummary(id=202612, profit=0, average=None, to_receive=4_567_890, late=0)
 
 
 @pytest.fixture
