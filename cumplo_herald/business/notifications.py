@@ -3,8 +3,9 @@
 from collections.abc import Callable
 from datetime import UTC, datetime
 from logging import getLogger
+from typing import Protocol
 
-from cumplo_common.models import ChannelConfiguration, Delivery, FundingRequest, PublicEvent, User
+from cumplo_common.models import ChannelConfiguration, Delivery, PublicEvent, User
 
 from cumplo_herald.ports import (
     Channel,
@@ -16,6 +17,21 @@ from cumplo_herald.ports import (
 )
 
 logger = getLogger(__name__)
+
+
+class Content(Protocol):
+    """
+    What an alert is about.
+
+    Its ID makes the alert unique.
+
+    """
+
+    @property
+    def id(self) -> int:
+        """Get the ID."""
+        ...
+
 
 type ChannelFactory = Callable[[User, ChannelConfiguration], Channel]
 
@@ -31,14 +47,14 @@ class NotificationService:
         self._deliveries = deliveries
         self._build_channel = build_channel
 
-    def notify(self, user: User, event: PublicEvent, content: FundingRequest) -> None:
+    def notify(self, user: User, event: PublicEvent, content: Content) -> None:
         """
         Send an alert through every channel of the user that hasn't received it.
 
         Args:
             user (User): The user to be notified
             event (PublicEvent): The event to notify about
-            content (FundingRequest): The content of the event
+            content (Content): The content of the event
 
         Raises:
             NotificationError: When some channel should be tried again. The others are not affected
@@ -51,7 +67,7 @@ class NotificationService:
             raise NotificationError(f"Couldn't notify user {user.id} about {event}-{content.id} through {channels}")
 
     def _notify_channel(
-        self, user: User, configuration: ChannelConfiguration, event: PublicEvent, content: FundingRequest
+        self, user: User, configuration: ChannelConfiguration, event: PublicEvent, content: Content
     ) -> bool:
         """
         Send an alert through a channel.
@@ -60,13 +76,17 @@ class NotificationService:
 
         """
         id_user = str(user.id)
+        channel = self._build_channel(user, configuration)
+        if not channel.supports(event):
+            logger.info(f"Skipped {event}-{content.id} of user {id_user}: {configuration.type_} can't send it")
+            return True
+
         delivery = self._deliveries.claim(id_user, Delivery.new(event, content.id, str(configuration.id)))
         if not delivery:
             return True
 
         label = f"{delivery.id} of user {id_user} through {configuration.type_}, attempt {delivery.attempts}"
         try:
-            channel = self._build_channel(user, configuration)
             provider_id = channel.notify(event, content, Receipt(id_user, delivery.id, delivery.attempts))
 
         except ChannelRejectedError as error:

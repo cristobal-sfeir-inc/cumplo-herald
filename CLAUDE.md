@@ -43,6 +43,12 @@ Three tools enforced at 120 cols — all three must agree before merging.
   (maybe sent, wait for the claim to expire) and `ChannelRejectedError` (never retry).
 - Any answer other than 2xx makes Pub/Sub retry, so an alert that was already sent answers 204.
 
+## Adding an alert
+- Declare the event and its content in `cumplo-common`. The content needs an `id`, which makes the alert unique.
+- Add a writer to `writers` in each channel. A test fails if one is missing.
+- WhatsApp also needs a template approved by Meta in `TWILIO_CONTENT_SID`. Until then that channel skips the event.
+- Create the topic and its subscription, which pushes to `/{event}/notify`.
+
 ## Build and deploy
 - Images are built by `cloudbuild.yaml` on every push to `master` and deployed to Cloud Run.
 - No registry key exists anywhere: builds mount a short-lived token as a BuildKit secret.

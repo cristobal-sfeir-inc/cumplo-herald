@@ -5,5 +5,6 @@ from .channel import (
     ChannelUncertainError,
     Message,
     Receipt,
+    Writer,
 )
 from .delivery_store import DeliveryStore

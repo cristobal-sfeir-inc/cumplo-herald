@@ -1,14 +1,22 @@
 """IFTTT channel adapter for sending notifications via IFTTT webhooks."""
 
-from typing import override
+from typing import ClassVar, override
 
 from cumplo_common.integrations.cloud_tasks import CloudTasks
-from cumplo_common.models import ChannelType, FundingRequest, IFTTTConfiguration, PublicEvent
+from cumplo_common.models import (
+    ChannelType,
+    FundingRequest,
+    IFTTTConfiguration,
+    MonthlySummary,
+    PublicEvent,
+    ReceivedPayment,
+)
 from pydantic import Field
 
+from cumplo_herald.business.formatting import format_money, format_month
 from cumplo_herald.business.payment_history import summarize_payment_history
 from cumplo_herald.ports import Channel, Message, Receipt
-from cumplo_herald.utils.constants import IFTTT_QUEUE
+from cumplo_herald.utils.constants import CUMPLO_ACCOUNT_URL, IFTTT_QUEUE
 
 
 class IFTTTMessage(Message):
@@ -19,10 +27,46 @@ class IFTTTMessage(Message):
     value3: str = Field(..., alias="url")
 
 
+def write_funding_request(content: FundingRequest) -> IFTTTMessage:
+    """Write the alert about an opportunity."""
+    monthly_profit_rate = round(content.monthly_profit_rate * 100, 2)
+    history = summarize_payment_history(content.borrower.portfolio)
+    return IFTTTMessage(
+        message=f"💹 {monthly_profit_rate}% | ⏳ {content.duration} | 🤝 {history}",
+        title=f"N° {content.id} - {content.credit_type.title()}",
+        url=content.url,
+    )
+
+
+def write_payment(content: ReceivedPayment) -> IFTTTMessage:
+    """Write the alert about a received payment."""
+    return IFTTTMessage(
+        message=f"💰 Profit {format_money(content.profit)} | Pending {format_money(content.pending)}",
+        title=f"{format_money(content.received)} from {content.borrower.title()}",
+        url=CUMPLO_ACCOUNT_URL,
+    )
+
+
+def write_summary(content: MonthlySummary) -> IFTTTMessage:
+    """Write the summary of a month."""
+    average = "New" if content.average is None else format_money(content.average)
+    to_receive, late = format_money(content.to_receive), format_money(content.late)
+    return IFTTTMessage(
+        message=f"📈 Average {average} | 💰 To receive {to_receive} | Late {late}",
+        title=f"{format_month(content.month)} profit: {format_money(content.profit)}",
+        url=CUMPLO_ACCOUNT_URL,
+    )
+
+
 class IFTTT(Channel[IFTTTConfiguration]):
     """Channel adapter that queues IFTTT webhook triggers via Cloud Tasks."""
 
     type_ = ChannelType.IFTTT
+    writers: ClassVar = {
+        PublicEvent.FUNDING_REQUEST_PROMISING: write_funding_request,
+        PublicEvent.PAYMENT_RECEIVED: write_payment,
+        PublicEvent.PORTFOLIO_MONTHLY_SUMMARY: write_summary,
+    }
 
     @property
     def url(self) -> str:
@@ -40,14 +84,3 @@ class IFTTT(Channel[IFTTTConfiguration]):
             is_internal=False,
         )
         return task.name
-
-    @override
-    def _write_funding_request_promising(self, content: FundingRequest) -> IFTTTMessage:
-        """Write the message for the funding_request.promising event."""
-        monthly_profit_rate = round(content.monthly_profit_rate * 100, 2)
-        history = summarize_payment_history(content.borrower.portfolio)
-        return IFTTTMessage(
-            message=f"💹 {monthly_profit_rate}% | ⏳ {content.duration} | 🤝 {history}",
-            title=f"N° {content.id} - {content.credit_type.title()}",
-            url=content.url,
-        )

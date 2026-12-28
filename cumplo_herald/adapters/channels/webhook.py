@@ -1,11 +1,12 @@
 """Webhook channel adapter for forwarding events to arbitrary HTTP endpoints."""
 
-from typing import override
+from typing import ClassVar, override
 
 from cumplo_common.integrations.cloud_tasks import CloudTasks
-from cumplo_common.models import ChannelType, FundingRequest, PublicEvent, WebhookConfiguration
+from cumplo_common.models import ChannelType, PublicEvent, WebhookConfiguration
+from cumplo_common.models.base_model import BaseModel
 
-from cumplo_herald.ports import Channel, Message, Receipt
+from cumplo_herald.ports import Channel, Message, Receipt, Writer
 from cumplo_herald.utils.constants import WEBHOOK_QUEUE
 
 
@@ -16,10 +17,20 @@ class WebhookMessage(Message):
     data: dict
 
 
+def build_writer(event: PublicEvent) -> Writer:
+    """Build the writer of an event, which sends its whole content."""
+
+    def write(content: BaseModel) -> WebhookMessage:
+        return WebhookMessage(event=event, data=content.json())
+
+    return write
+
+
 class Webhook(Channel[WebhookConfiguration]):
     """Channel adapter that posts event payloads to a user-configured HTTP endpoint."""
 
     type_ = ChannelType.WEBHOOK
+    writers: ClassVar = {event: build_writer(event) for event in PublicEvent}
 
     @override
     def send(self, event: PublicEvent, message: Message, receipt: Receipt) -> str | None:
@@ -32,8 +43,3 @@ class Webhook(Channel[WebhookConfiguration]):
             is_internal=False,
         )
         return task.name
-
-    @override
-    def _write_funding_request_promising(self, content: FundingRequest) -> WebhookMessage:
-        """Write the message for the funding_request.promising event."""
-        return WebhookMessage(event=PublicEvent.FUNDING_REQUEST_PROMISING, data=content.json())

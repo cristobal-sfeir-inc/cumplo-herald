@@ -21,10 +21,14 @@ class FakeChannel:
     def __init__(self) -> None:
         self.sent: list[tuple[str, Receipt]] = []
         self.errors: dict[str, Exception] = {}
+        self.unsupported: set[str] = set()
 
     def build(self, _user: User, configuration: ChannelConfiguration) -> "FakeChannel":
         self.id = str(configuration.id)
         return self
+
+    def supports(self, _event: PublicEvent) -> bool:
+        return self.id not in self.unsupported
 
     def notify(self, _event: PublicEvent, _content: FundingRequest, receipt: Receipt) -> str:
         if error := self.errors.get(self.id):
@@ -75,6 +79,18 @@ class TestNotify:
             setattr(user.channels[IFTTT_ID], name, value)
         notify()
         assert [x for x, _ in channel.sent] == [WHATSAPP_ID]
+
+    def test_unsupported_event_is_skipped(
+        self, notify: Callable[[], None], channel: FakeChannel, deliveries: FakeDeliveries
+    ) -> None:
+        """Should send it when the channel is able to, for example after Meta approves its template."""
+        channel.unsupported = {WHATSAPP_ID}
+        notify()
+        assert [x for x, _ in channel.sent] == [IFTTT_ID]
+        assert len(deliveries.records) == 1
+        channel.unsupported.clear()
+        notify()
+        assert [x for x, _ in channel.sent] == [IFTTT_ID, WHATSAPP_ID]
 
     def test_user_without_channels(self, notify: Callable[[], None], channel: FakeChannel, user: User) -> None:
         """Should do nothing."""

@@ -2,14 +2,22 @@
 
 from decimal import Decimal
 from http import HTTPStatus
-from typing import override
+from typing import ClassVar, override
 
-from cumplo_common.models import ChannelType, FundingRequest, PublicEvent, WhatsappConfiguration
+from cumplo_common.models import (
+    ChannelType,
+    FundingRequest,
+    MonthlySummary,
+    PublicEvent,
+    ReceivedPayment,
+    WhatsappConfiguration,
+)
 from pydantic import Field
 from requests.exceptions import ConnectTimeout, RequestException
 from twilio.base.exceptions import TwilioRestException
 
 from cumplo_herald.adapters.twilio import RECIPIENT_ERROR_CODES, build_status_url, get_client
+from cumplo_herald.business.formatting import format_money, format_month
 from cumplo_herald.business.payment_history import summarize_payment_history
 from cumplo_herald.ports import (
     Channel,
@@ -22,8 +30,8 @@ from cumplo_herald.ports import (
 from cumplo_herald.utils.constants import TWILIO_CONTENT_SID, TWILIO_MESSAGING_SERVICE_SID, TWILIO_SENDER_PHONE_NUMBER
 
 
-class WhatsappMessage(Message):
-    """Variables of the template approved by Meta."""
+class OpportunityMessage(Message):
+    """Variables of the template about an opportunity."""
 
     borrower: str = Field(min_length=1)
     duration: str = Field(min_length=1)
@@ -34,10 +42,74 @@ class WhatsappMessage(Message):
     monthly_profit_rate: Decimal = Field(ge=0, le=100)
 
 
+class PaymentMessage(Message):
+    """Variables of the template about a received payment."""
+
+    received: str
+    borrower: str = Field(min_length=1)
+    profit: str
+    pending: str
+
+
+class SummaryMessage(Message):
+    """Variables of the template with the summary of a month."""
+
+    month: str
+    profit: str
+    average: str
+    to_receive: str
+    late: str
+
+
+def write_funding_request(content: FundingRequest) -> OpportunityMessage:
+    """Write the alert about an opportunity."""
+    names = [content.borrower.name, *(debtor.name for debtor in content.debtors)]
+    return OpportunityMessage(
+        borrower=next((name for name in names if name), "unknown").title(),
+        duration=str(content.duration),
+        credit_type=content.credit_type.title(),
+        installments=str(content.installments),
+        payment_history=summarize_payment_history(content.borrower.portfolio),
+        funding_request_id=str(content.id),
+        monthly_profit_rate=round(content.monthly_profit_rate * 100, 2),
+    )
+
+
+def write_payment(content: ReceivedPayment) -> PaymentMessage:
+    """Write the alert about a received payment."""
+    return PaymentMessage(
+        received=format_money(content.received),
+        borrower=(content.borrower or "unknown").title(),
+        profit=format_money(content.profit),
+        pending=format_money(content.pending),
+    )
+
+
+def write_summary(content: MonthlySummary) -> SummaryMessage:
+    """Write the summary of a month."""
+    return SummaryMessage(
+        month=format_month(content.month),
+        profit=format_money(content.profit),
+        average="New" if content.average is None else format_money(content.average),
+        to_receive=format_money(content.to_receive),
+        late=format_money(content.late),
+    )
+
+
 class Whatsapp(Channel[WhatsappConfiguration]):
     """Channel adapter that sends WhatsApp messages."""
 
     type_ = ChannelType.WHATSAPP
+    writers: ClassVar = {
+        PublicEvent.FUNDING_REQUEST_PROMISING: write_funding_request,
+        PublicEvent.PAYMENT_RECEIVED: write_payment,
+        PublicEvent.PORTFOLIO_MONTHLY_SUMMARY: write_summary,
+    }
+
+    @override
+    def supports(self, event: PublicEvent) -> bool:
+        """Whether there's a message for this event, with a template approved by Meta."""
+        return super().supports(event) and event in TWILIO_CONTENT_SID
 
     @override
     def send(self, event: PublicEvent, message: Message, receipt: Receipt) -> str | None:
@@ -64,17 +136,3 @@ class Whatsapp(Channel[WhatsappConfiguration]):
             raise ChannelUncertainError(f"Lost the connection to Twilio: {type(error).__name__}") from error
 
         return result.sid
-
-    @override
-    def _write_funding_request_promising(self, content: FundingRequest) -> WhatsappMessage:
-        """Write the message for the funding_request.promising event."""
-        names = [content.borrower.name, *(debtor.name for debtor in content.debtors)]
-        return WhatsappMessage(
-            borrower=next((name for name in names if name), "unknown").title(),
-            duration=str(content.duration),
-            credit_type=content.credit_type.title(),
-            installments=str(content.installments),
-            payment_history=summarize_payment_history(content.borrower.portfolio),
-            funding_request_id=str(content.id),
-            monthly_profit_rate=round(content.monthly_profit_rate * 100, 2),
-        )

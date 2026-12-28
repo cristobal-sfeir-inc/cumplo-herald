@@ -11,6 +11,9 @@ load_dotenv()
 IS_TESTING = bool(os.getenv("IS_TESTING"))
 LOG_FORMAT = "\n [%(levelname)s] %(message)s"
 
+# Cumplo
+CUMPLO_ACCOUNT_URL = os.getenv("CUMPLO_ACCOUNT_URL", "https://inversionistas.cumplo.cl")
+
 # Cloud Tasks
 IFTTT_QUEUE = os.getenv("IFTTT_QUEUE", "ifttt")
 WEBHOOK_QUEUE = os.getenv("WEBHOOK_QUEUE", "webhooks")

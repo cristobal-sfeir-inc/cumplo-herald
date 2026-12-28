@@ -5,13 +5,16 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from cumplo_common.integrations.cloud_tasks import CloudTasks
-from cumplo_common.models import FundingRequest, PublicEvent, User
+from cumplo_common.models import FundingRequest, MonthlySummary, PublicEvent, ReceivedPayment, User
 from requests.exceptions import ConnectionError as BrokenConnectionError
 from requests.exceptions import ConnectTimeout, ReadTimeout
 from twilio.base.exceptions import TwilioRestException
 
 from cumplo_herald.adapters.channels import build_channel, whatsapp
+from cumplo_herald.adapters.channels.ifttt import IFTTT
+from cumplo_herald.adapters.channels.webhook import Webhook
 from cumplo_herald.ports import (
+    Channel,
     ChannelRejectedError,
     ChannelUnavailableError,
     ChannelUncertainError,
@@ -75,6 +78,37 @@ class TestWhatsapp:
         send_whatsapp(user, FundingRequest.model_validate({**data, "debtors": [debtor]}))
         assert json.loads(create.call_args.kwargs["content_variables"])["borrower"] == "Pagador"
 
+    def test_payment(self, user: User, create: MagicMock, payment: ReceivedPayment) -> None:
+        """Should use its own template, and write the amounts as in Chile."""
+        channel = build_channel(user, user.channels[WHATSAPP_ID])
+        assert channel.supports(PublicEvent.PAYMENT_RECEIVED)
+        channel.notify(PublicEvent.PAYMENT_RECEIVED, payment, RECEIPT)
+        assert create.call_args.kwargs["content_sid"] == "HX2"
+        assert json.loads(create.call_args.kwargs["content_variables"]) == {
+            "received": "$1.234.567",
+            "borrower": "Empresa Spa",
+            "profit": "-$1.500",
+            "pending": "$900",
+        }
+
+    def test_summary(
+        self, user: User, create: MagicMock, summary: MonthlySummary, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Should wait until its template is approved, and then show zeros properly."""
+        event = PublicEvent.PORTFOLIO_MONTHLY_SUMMARY
+        channel = build_channel(user, user.channels[WHATSAPP_ID])
+        assert not channel.supports(event)
+        monkeypatch.setitem(whatsapp.TWILIO_CONTENT_SID, event, "HX3")
+        assert channel.supports(event)
+        channel.notify(event, summary, RECEIPT)
+        assert json.loads(create.call_args.kwargs["content_variables"]) == {
+            "month": "December",
+            "profit": "$0",
+            "average": "New",
+            "to_receive": "$4.567.890",
+            "late": "$0",
+        }
+
     @pytest.mark.parametrize(
         ("error", "expected"),
         [
@@ -127,6 +161,28 @@ class TestQueuedChannels:
             "value2": "N° 123 - Factoring",
             "value3": "https://example.com/simulador/123",
         }
+
+    def test_ifttt_portfolio(
+        self, user: User, create_task: MagicMock, payment: ReceivedPayment, summary: MonthlySummary
+    ) -> None:
+        """Should say the most important in the title."""
+        channel = build_channel(user, user.channels[IFTTT_ID])
+        channel.notify(PublicEvent.PAYMENT_RECEIVED, payment, RECEIPT)
+        assert create_task.call_args.kwargs["payload"] == {
+            "value1": "💰 Profit -$1.500 | Pending $900",
+            "value2": "$1.234.567 from Empresa Spa",
+            "value3": "https://inversionistas.cumplo.cl",
+        }
+        channel.notify(PublicEvent.PORTFOLIO_MONTHLY_SUMMARY, summary, RECEIPT)
+        assert (
+            create_task.call_args.kwargs["payload"]["value1"] == "📈 Average New | 💰 To receive $4.567.890 | Late $0"
+        )
+        assert create_task.call_args.kwargs["payload"]["value2"] == "December profit: $0"
+
+    @pytest.mark.parametrize("type_", [IFTTT, Webhook])
+    def test_every_event_has_a_writer(self, type_: type[Channel]) -> None:
+        """Should not forget a new event."""
+        assert set(type_.writers) == set(PublicEvent) == set(whatsapp.Whatsapp.writers)
 
     def test_webhook(self, user: User, create_task: MagicMock, funding_request: FundingRequest) -> None:
         """Should send the whole funding request, ready to be converted to JSON."""
