@@ -12,7 +12,7 @@ python-dotenv = "^1.0.0"
 google-cloud-logging = "^3.5.0"
 fastapi = "^0.109.1"
 uvicorn = "^0.23.1"
-cumplo-common = { version = "^3.0.0", source = "cumplo-pypi" }
+cumplo-common = { version = "^3.1.0", source = "cumplo-pypi" }
 twilio = "^9.0.2"
 requests = "^2.32.0"
 overrides = "^7.7.0"

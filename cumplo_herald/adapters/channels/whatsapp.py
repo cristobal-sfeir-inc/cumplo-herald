@@ -6,6 +6,7 @@ from typing import ClassVar, override
 
 from cumplo_common.models import (
     ChannelType,
+    CreatedInvestment,
     FundingRequest,
     MonthlySummary,
     PublicEvent,
@@ -51,6 +52,15 @@ class PaymentMessage(Message):
     pending: str
 
 
+class InvestmentMessage(Message):
+    """Variables of the template about a new investment."""
+
+    amount: str
+    borrower: str = Field(min_length=1)
+    profit: str
+    days: str
+
+
 class SummaryMessage(Message):
     """Variables of the template with the summary of a month."""
 
@@ -87,6 +97,16 @@ def write_payment(content: ReceivedPayment) -> PaymentMessage:
     )
 
 
+def write_investment(content: CreatedInvestment) -> InvestmentMessage:
+    """Write the alert about a new investment."""
+    return InvestmentMessage(
+        amount=format_money(content.amount),
+        borrower=(content.borrower or "unknown").title(),
+        profit=format_money(content.profit),
+        days=str(content.days),
+    )
+
+
 def write_summary(content: MonthlySummary) -> SummaryMessage:
     """Write the summary of a month."""
     return SummaryMessage(
@@ -104,6 +124,7 @@ class Whatsapp(Channel[WhatsappConfiguration]):
     type_ = ChannelType.WHATSAPP
     writers: ClassVar = {
         PublicEvent.FUNDING_REQUEST_PROMISING: write_funding_request,
+        PublicEvent.INVESTMENT_CREATED: write_investment,
         PublicEvent.PAYMENT_RECEIVED: write_payment,
         PublicEvent.PORTFOLIO_MONTHLY_SUMMARY: write_summary,
     }

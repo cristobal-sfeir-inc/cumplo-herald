@@ -5,6 +5,7 @@ from typing import ClassVar, override
 from cumplo_common.integrations.cloud_tasks import CloudTasks
 from cumplo_common.models import (
     ChannelType,
+    CreatedInvestment,
     FundingRequest,
     IFTTTConfiguration,
     MonthlySummary,
@@ -49,6 +50,15 @@ def write_payment(content: ReceivedPayment) -> IFTTTMessage:
     )
 
 
+def write_investment(content: CreatedInvestment) -> IFTTTMessage:
+    """Write the alert about a new investment."""
+    return IFTTTMessage(
+        message=f"💰 Profit {format_money(content.profit)} | ⏳ {content.days} days",
+        title=f"{format_money(content.amount)} invested in {(content.borrower or 'unknown').title()}",
+        url=CUMPLO_ACCOUNT_URL,
+    )
+
+
 def write_summary(content: MonthlySummary) -> IFTTTMessage:
     """Write the summary of a month."""
     average = "New" if content.average is None else format_money(content.average)
@@ -66,6 +76,7 @@ class IFTTT(Channel[IFTTTConfiguration]):
     type_ = ChannelType.IFTTT
     writers: ClassVar = {
         PublicEvent.FUNDING_REQUEST_PROMISING: write_funding_request,
+        PublicEvent.INVESTMENT_CREATED: write_investment,
         PublicEvent.PAYMENT_RECEIVED: write_payment,
         PublicEvent.PORTFOLIO_MONTHLY_SUMMARY: write_summary,
     }

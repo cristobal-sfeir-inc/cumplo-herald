@@ -19,7 +19,7 @@ os.environ |= {
 
 import pytest
 import ulid
-from cumplo_common.models import Delivery, FundingRequest, MonthlySummary, ReceivedPayment, User
+from cumplo_common.models import CreatedInvestment, Delivery, FundingRequest, MonthlySummary, ReceivedPayment, User
 
 WHATSAPP_ID = "01HNQV9YFK3JZW69Z0CT3QK1QB"
 IFTTT_ID = "01HNQVAV9GFV5NB80ZEVV9AWC1"
@@ -98,6 +98,12 @@ def payment() -> ReceivedPayment:
     return ReceivedPayment(
         id=7, id_credit=1, borrower="EMPRESA SPA", date=date(2027, 1, 4), received=1_234_567, profit=-1_500, pending=900
     )
+
+
+@pytest.fixture
+def investment() -> CreatedInvestment:
+    """Provide a new investment."""
+    return CreatedInvestment(id=8, borrower="EMPRESA SPA", amount=500_000, profit=27_350, days=90)
 
 
 @pytest.fixture
