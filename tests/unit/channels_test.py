@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from cumplo_common.integrations.cloud_tasks import CloudTasks
-from cumplo_common.models import FundingRequest, MonthlySummary, PublicEvent, ReceivedPayment, User
+from cumplo_common.models import CreatedInvestment, FundingRequest, MonthlySummary, PublicEvent, ReceivedPayment, User
 from requests.exceptions import ConnectionError as BrokenConnectionError
 from requests.exceptions import ConnectTimeout, ReadTimeout
 from twilio.base.exceptions import TwilioRestException
@@ -91,6 +91,24 @@ class TestWhatsapp:
             "pending": "$900",
         }
 
+    def test_investment(
+        self, user: User, create: MagicMock, investment: CreatedInvestment, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Should wait until its template is set, and then fill every variable."""
+        event = PublicEvent.INVESTMENT_CREATED
+        channel = build_channel(user, user.channels[WHATSAPP_ID])
+        assert not channel.supports(event)
+        monkeypatch.setitem(whatsapp.TWILIO_CONTENT_SID, event, "HX4")
+        assert channel.supports(event)
+        channel.notify(event, investment, RECEIPT)
+        assert create.call_args.kwargs["content_sid"] == "HX4"
+        assert json.loads(create.call_args.kwargs["content_variables"]) == {
+            "amount": "$500.000",
+            "borrower": "Empresa Spa",
+            "profit": "$27.350",
+            "days": "90",
+        }
+
     def test_summary(
         self, user: User, create: MagicMock, summary: MonthlySummary, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -163,7 +181,12 @@ class TestQueuedChannels:
         }
 
     def test_ifttt_portfolio(
-        self, user: User, create_task: MagicMock, payment: ReceivedPayment, summary: MonthlySummary
+        self,
+        user: User,
+        create_task: MagicMock,
+        payment: ReceivedPayment,
+        summary: MonthlySummary,
+        investment: CreatedInvestment,
     ) -> None:
         """Should say the most important in the title."""
         channel = build_channel(user, user.channels[IFTTT_ID])
@@ -178,6 +201,12 @@ class TestQueuedChannels:
             create_task.call_args.kwargs["payload"]["value1"] == "📈 Average New | 💰 To receive $4.567.890 | Late $0"
         )
         assert create_task.call_args.kwargs["payload"]["value2"] == "December profit: $0"
+        channel.notify(PublicEvent.INVESTMENT_CREATED, investment, RECEIPT)
+        assert create_task.call_args.kwargs["payload"] == {
+            "value1": "💰 Profit $27.350 | ⏳ 90 days",
+            "value2": "$500.000 invested in Empresa Spa",
+            "value3": "https://inversionistas.cumplo.cl",
+        }
 
     @pytest.mark.parametrize("type_", [IFTTT, Webhook])
     def test_every_event_has_a_writer(self, type_: type[Channel]) -> None:

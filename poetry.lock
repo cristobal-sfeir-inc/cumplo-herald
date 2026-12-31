@@ -606,14 +606,14 @@ test-randomorder = ["pytest-randomly"]
 
 [[package]]
 name = "cumplo-common"
-version = "3.0.0"
+version = "3.1.0"
 description = "A one-stop library that centralizes the core logic and protects the domain of the Cumplo API project"
 optional = false
 python-versions = ">=3.13,<4.0"
 groups = ["main"]
 files = [
-    {file = "cumplo_common-3.0.0-py3-none-any.whl", hash = "sha256:7f64d4449803c9b4a9cace203264a9a88d3558bcac6e9f66726182891f0ace02"},
-    {file = "cumplo_common-3.0.0.tar.gz", hash = "sha256:be6c408b0d084469802ca9ae254b3ab60d7ad6b2841b82e5ab41929b56c35a4d"},
+    {file = "cumplo_common-3.1.0-py3-none-any.whl", hash = "sha256:91af1bda324e8bcf2f10477923028e0253a961342ba137ffce2e435948eaad7f"},
+    {file = "cumplo_common-3.1.0.tar.gz", hash = "sha256:bf5efb9c0fdd35ee05bfe2865383a1a3fa252aab5ff5547ea3959f713946f414"},
 ]
 
 [package.dependencies]
@@ -2441,4 +2441,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.13"
-content-hash = "52fc6019c9ad784a489f573b9c5efd13fad3b18931046e1689e5b409f37287c6"
+content-hash = "3520d0e7fbca0f56647a97f8daecdede05749899f23104e42b47ba9a6771daec"
