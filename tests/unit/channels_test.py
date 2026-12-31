@@ -52,7 +52,7 @@ class TestWhatsapp:
             "installments": "1",
             "payment_history": "90% (10)",
             "funding_request_id": "123",
-            "monthly_profit_rate": "1.42",
+            "monthly_profit_rate": "1.35",
         }
         url = urlsplit(arguments["status_callback"])
         assert f"{url.scheme}://{url.netloc}{url.path}" == "https://gateway.test/whatsapp/status"
@@ -157,7 +157,7 @@ class TestQueuedChannels:
         channel = build_channel(user, user.channels[IFTTT_ID])
         assert channel.notify(EVENT, funding_request, RECEIPT) == "task"
         assert create_task.call_args.kwargs["payload"] == {
-            "value1": "💹 1.42% | ⏳ 45 days | 🤝 90% (10)",
+            "value1": "💹 1.35% | ⏳ 45 days | 🤝 90% (10)",
             "value2": "N° 123 - Factoring",
             "value3": "https://example.com/simulador/123",
         }

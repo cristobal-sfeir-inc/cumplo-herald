@@ -39,7 +39,7 @@ class OpportunityMessage(Message):
     installments: str = Field(min_length=1)
     payment_history: str = Field(min_length=1)
     funding_request_id: str = Field(min_length=1)
-    monthly_profit_rate: Decimal = Field(ge=0, le=100)
+    monthly_profit_rate: Decimal  # NOTE: The net one. The name is the one that Meta approved
 
 
 class PaymentMessage(Message):
@@ -63,6 +63,8 @@ class SummaryMessage(Message):
 
 def write_funding_request(content: FundingRequest) -> OpportunityMessage:
     """Write the alert about an opportunity."""
+    if content.monthly_net_return is None:
+        raise ValueError(f"The net return of funding request {content.id} is unknown")
     names = [content.borrower.name, *(debtor.name for debtor in content.debtors)]
     return OpportunityMessage(
         borrower=next((name for name in names if name), "unknown").title(),
@@ -71,7 +73,7 @@ def write_funding_request(content: FundingRequest) -> OpportunityMessage:
         installments=str(content.installments),
         payment_history=summarize_payment_history(content.borrower.portfolio),
         funding_request_id=str(content.id),
-        monthly_profit_rate=round(content.monthly_profit_rate * 100, 2),
+        monthly_profit_rate=round(content.monthly_net_return * 100, 2),
     )
 
 
