@@ -57,7 +57,8 @@ class FakeDeliveries:
 def build_funding_request(on_time: int = 9, cured: int = 1, installments: int = 1, **changes: Any) -> FundingRequest:
     """Build a funding request whose borrower has the given history."""
     counts = {"on_time": on_time, "cured": cured, "active": 3, "overdue": 0, "delinquent": 0}
-    installment = {"amount": 1, "capital": 1, "exit_fee": 0, "interest": 0, "date": "2027-01-01T00:00:00Z"}
+    amount = 1_020_000 / installments
+    installment = {"amount": amount, "capital": 1, "exit_fee": 0, "interest": 0, "date": "2027-01-01T00:00:00Z"}
     data = {
         "id": 123,
         "amount": 1000,

@@ -29,10 +29,12 @@ class IFTTTMessage(Message):
 
 def write_funding_request(content: FundingRequest) -> IFTTTMessage:
     """Write the alert about an opportunity."""
-    monthly_profit_rate = round(content.monthly_profit_rate * 100, 2)
+    if content.monthly_net_return is None:
+        raise ValueError(f"The net return of funding request {content.id} is unknown")
+    monthly_net_return = round(content.monthly_net_return * 100, 2)
     history = summarize_payment_history(content.borrower.portfolio)
     return IFTTTMessage(
-        message=f"💹 {monthly_profit_rate}% | ⏳ {content.duration} | 🤝 {history}",
+        message=f"💹 {monthly_net_return}% | ⏳ {content.duration} | 🤝 {history}",
         title=f"N° {content.id} - {content.credit_type.title()}",
         url=content.url,
     )
